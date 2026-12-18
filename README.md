@@ -11,6 +11,14 @@ so you do not need to add it to your `pubspec.yaml`.
 However, if you `import` this package to use any of its APIs directly, you
 should add it to your `pubspec.yaml` as usual.
 
+## Protected video
+
+Register a per-engine asset resolver with `VideoPlayerPlugin.setAssetResolver`.
+Return a `WidevineVideoAsset` for DASH with a license URL or a custom
+`VideoAsset` for offline playback. Override `requiresSecureSurface()` for
+protected assets and use `VideoViewType.platformView`. Returning null delegates
+ordinary sources to the standard resolver.
+
 ## Known issues
 
 Using `VideoViewType.platformView` is not currently recommended on Android due to a known [issue][3] affecting platform views on Android.

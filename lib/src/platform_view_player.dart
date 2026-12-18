@@ -26,6 +26,7 @@ class PlatformViewPlayer extends StatelessWidget {
     // IgnorePointer so that GestureDetector can be used above the platform view.
     return IgnorePointer(
       child: PlatformViewLink(
+        key: ValueKey(playerId),
         viewType: viewType,
         surfaceFactory:
             (BuildContext context, PlatformViewController controller) {
@@ -33,11 +34,11 @@ class PlatformViewPlayer extends StatelessWidget {
                 controller: controller as AndroidViewController,
                 gestureRecognizers:
                     const <Factory<OneSequenceGestureRecognizer>>{},
-                hitTestBehavior: PlatformViewHitTestBehavior.opaque,
+                hitTestBehavior: PlatformViewHitTestBehavior.transparent,
               );
             },
         onCreatePlatformView: (PlatformViewCreationParams params) {
-          return PlatformViewsService.initSurfaceAndroidView(
+          return PlatformViewsService.initExpensiveAndroidView(
               id: params.id,
               viewType: viewType,
               layoutDirection:

@@ -1,3 +1,8 @@
+## 2.9.3+2 - Forked
+
+* Adds a per-engine asset resolver and a Widevine DASH asset with an explicit license server.
+* Renders protected platform views on a secure SurfaceView and preserves a newer surface during PiP transitions.
+
 ## 2.9.3+1 - Forked
 
 * Fixes seeking behavior so that the player no longer sends pause events at the start of a seek.
