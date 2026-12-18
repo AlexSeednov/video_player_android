@@ -2,6 +2,7 @@
 # FVM Version Cache
 .fvm/
 .dart_tool
+/build/
 .fvmrc
 pubspec.lock
 example/.flutter-plugins-dependencies

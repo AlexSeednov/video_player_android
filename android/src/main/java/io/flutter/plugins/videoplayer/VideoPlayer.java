@@ -33,6 +33,15 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   @NonNull protected final VideoPlayerCallbacks videoPlayerEvents;
   @Nullable protected final SurfaceProducer surfaceProducer;
   @Nullable private DisposeHandler disposeHandler;
+  private boolean secureSurface;
+
+  void setSecureSurface(boolean secure) {
+    secureSurface = secure;
+  }
+
+  public boolean requiresSecureSurface() {
+    return secureSurface;
+  }
   @NonNull protected ExoPlayer exoPlayer;
   // TODO: Migrate to stable API, see https://github.com/flutter/flutter/issues/147039.
   @UnstableApi @Nullable protected DefaultTrackSelector trackSelector;

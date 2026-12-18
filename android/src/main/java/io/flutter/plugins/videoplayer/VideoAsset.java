@@ -61,6 +61,11 @@ public abstract class VideoAsset {
 
   @Nullable protected final String assetUrl;
 
+  /** Override for sources that must never render to a texture. */
+  public boolean requiresSecureSurface() {
+    return false;
+  }
+
   protected VideoAsset(@Nullable String assetUrl) {
     this.assetUrl = assetUrl;
   }

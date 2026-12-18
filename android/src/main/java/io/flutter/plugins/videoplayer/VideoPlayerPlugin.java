@@ -18,6 +18,7 @@ import io.flutter.plugins.videoplayer.platformview.PlatformVideoViewFactory;
 import io.flutter.plugins.videoplayer.platformview.PlatformViewVideoPlayer;
 import io.flutter.plugins.videoplayer.texture.TextureVideoPlayer;
 import io.flutter.view.TextureRegistry;
+import java.util.Map;
 
 /** Android platform implementation of the VideoPlayerPlugin. */
 public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
@@ -26,6 +27,17 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
   private FlutterState flutterState;
   private final VideoPlayerOptions sharedOptions = new VideoPlayerOptions();
   private long nextPlayerIdentifier = 1;
+
+  /** Engine-local extension for protected or locally cached assets. */
+  public interface AssetResolver {
+    @Nullable VideoAsset resolve(@NonNull String uri, @NonNull Map<String, String> headers);
+  }
+
+  @Nullable private AssetResolver assetResolver;
+
+  public void setAssetResolver(@Nullable AssetResolver resolver) {
+    assetResolver = resolver;
+  }
 
   /** Register this with the v2 embedding for the plugin to respond to lifecycle callbacks. */
   public VideoPlayerPlugin() {}
@@ -55,6 +67,7 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
       Log.wtf(TAG, "Detached from the engine before registering to it.");
     }
     flutterState.stopListening(binding.getBinaryMessenger());
+    assetResolver = null;
     flutterState = null;
     onDestroy();
   }
@@ -94,6 +107,7 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             videoAsset,
             sharedOptions);
 
+    videoPlayer.setSecureSurface(videoAsset.requiresSecureSurface());
     registerPlayerInstance(videoPlayer, id);
     return id;
   }
@@ -102,6 +116,9 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
   @Override
   public @NonNull TexturePlayerIds createForTextureView(@NonNull CreationOptions options) {
     final VideoAsset videoAsset = videoAssetWithOptions(options);
+    if (videoAsset.requiresSecureSurface()) {
+      throw new IllegalArgumentException("Secure video requires a platform view");
+    }
 
     long id = nextPlayerIdentifier++;
     final String streamInstance = Long.toString(id);
@@ -120,6 +137,10 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
 
   private @NonNull VideoAsset videoAssetWithOptions(@NonNull CreationOptions options) {
     final @NonNull String uri = options.getUri();
+    if (assetResolver != null) {
+      VideoAsset resolved = assetResolver.resolve(uri, options.getHttpHeaders());
+      if (resolved != null) return resolved;
+    }
     if (uri.startsWith("asset:")) {
       return VideoAsset.fromAssetUrl(uri);
     } else if (uri.startsWith("rtsp:")) {
