@@ -1,3 +1,12 @@
+## 2.9.3+7 - Forked
+
+* Update Media3 to 1.11.2. Reuse ExoPlayer and its video output across compatible source changes and refresh signed Widevine addresses in place.
+* Separate Widevine and offline package parameters from HTTP headers. Apply the initial position before preparing a media item.
+* Expose `AndroidVideoPlayerSurface` and `AndroidVideoSurfaceScope` to share one platform view across Flutter layouts. Keep the secure surface buffer at video resolution, coordinate rotation with layout and hide stale frames when restoring the surface.
+* Return picture-in-picture source bounds only for a single visible output attached to the host window.
+* Report insufficient decoder resources separately. Wait for Media3 to confirm secure decoder release and report timeouts or missing confirmations.
+* Use the optional `initialBufferMs` target until the first play request. Reset the policy on source replacement.
+
 ## 2.9.3+2 - Forked
 
 * Adds a per-engine asset resolver and a Widevine DASH asset with an explicit license server.

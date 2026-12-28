@@ -8,7 +8,9 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.LongSparseArray;
+import android.view.View;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.platform.PlatformViewRegistry;
 import io.flutter.plugins.videoplayer.platformview.PlatformVideoViewFactory;
@@ -55,6 +57,23 @@ public class VideoPlayerPluginTest {
     return (LongSparseArray<VideoPlayer>) field.get(plugin);
   }
 
+  @Test
+  public void pictureInPictureRequiresOneVisibleOutputInThisWindow() throws Exception {
+    View window = mock(View.class);
+    PlatformViewVideoPlayer first = mock(PlatformViewVideoPlayer.class);
+    PlatformViewVideoPlayer second = mock(PlatformViewVideoPlayer.class);
+    Rect video = new Rect(182, 1470, 981, 1920);
+    when(first.getVisibleBounds(window)).thenReturn(video);
+    getVideoPlayers().put(1, first);
+    getVideoPlayers().put(2, second);
+    assertEquals(video, plugin.getSingleVisibleVideoBounds(window));
+    assertNull(plugin.getSingleVisibleVideoBounds(mock(View.class)));
+    when(second.getVisibleBounds(window)).thenReturn(new Rect(0, 0, 100, 100));
+    assertNull(plugin.getSingleVisibleVideoBounds(window));
+    getVideoPlayers().clear();
+    assertNull(plugin.getSingleVisibleVideoBounds(window));
+  }
+
   // This is only a placeholder test and doesn't actually initialize the plugin.
   @Test
   public void initPluginDoesNotThrow() {
@@ -81,7 +100,7 @@ public class VideoPlayerPluginTest {
               "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
               null,
               new HashMap<>(),
-              null);
+              null, null, null, null, null);
 
       final long playerId = plugin.createForPlatformView(options);
 
@@ -103,7 +122,7 @@ public class VideoPlayerPluginTest {
               "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4",
               null,
               new HashMap<>(),
-              null);
+              null, null, null, null, null);
 
       final TexturePlayerIds ids = plugin.createForTextureView(options);
 

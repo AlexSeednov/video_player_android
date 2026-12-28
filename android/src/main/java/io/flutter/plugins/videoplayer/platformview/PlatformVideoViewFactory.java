@@ -64,10 +64,13 @@ public class PlatformVideoViewFactory extends PlatformViewFactory {
     final VideoPlayer player = videoPlayerProvider.getVideoPlayer(playerId);
     final ExoPlayer exoPlayer = player.getExoPlayer();
 
-    if (player.requiresSecureSurface()) {
-      return new SecureVideoView(context, exoPlayer,
-          () -> videoPlayerProvider.getVideoPlayer(playerId) == player);
+    PlatformView output = player.requiresSecureSurface()
+        ? new SecureVideoView(context, exoPlayer,
+            () -> videoPlayerProvider.getVideoPlayer(playerId) == player)
+        : new PlatformVideoView(context, exoPlayer);
+    if (player instanceof PlatformViewVideoPlayer) {
+      ((PlatformViewVideoPlayer) player).setOutput(output.getView());
     }
-    return new PlatformVideoView(context, exoPlayer);
+    return output;
   }
 }

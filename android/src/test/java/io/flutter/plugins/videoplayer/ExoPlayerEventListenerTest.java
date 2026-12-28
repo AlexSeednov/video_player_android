@@ -97,6 +97,20 @@ public final class ExoPlayerEventListenerTest {
   }
 
   @Test
+  public void reportsResourceExhaustionWhenDecoderInitializationFails() {
+    android.media.MediaCodec.CodecException cause =
+        org.robolectric.util.ReflectionHelpers.callConstructor(
+            android.media.MediaCodec.CodecException.class,
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(
+                int.class, android.media.MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class, 0),
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(String.class, "No resource"));
+    eventListener.onPlayerError(new PlaybackException("init", new Exception(cause),
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED));
+    verify(mockCallbacks).onError("VIDEO_DECODER_UNAVAILABLE", "Insufficient decoder resources", null);
+  }
+
+  @Test
   public void onErrorBehindLiveWindowSeekToDefaultAndPrepare() {
     eventListener.onPlayerError(
         new PlaybackException("SORT_OF_OK", null, PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW));

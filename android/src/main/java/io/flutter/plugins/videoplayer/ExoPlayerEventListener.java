@@ -4,6 +4,7 @@
 
 package io.flutter.plugins.videoplayer;
 
+import android.media.MediaCodec;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
@@ -52,6 +53,11 @@ public abstract class ExoPlayerEventListener implements Player.Listener {
 
   protected abstract void sendInitialized();
 
+  void beginSourceChange() {
+    isInitialized = false;
+    isPlayingSuppressed = false;
+  }
+
   @Override
   public void onPlaybackStateChanged(final int playbackState) {
     PlatformPlaybackState platformState = PlatformPlaybackState.UNKNOWN;
@@ -83,9 +89,22 @@ public abstract class ExoPlayerEventListener implements Player.Listener {
       // https://exoplayer.dev/live-streaming.html#behindlivewindowexception-and-error_code_behind_live_window
       exoPlayer.seekToDefaultPosition();
       exoPlayer.prepare();
+    } else if (error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+        && insufficientCodecResources(error)) {
+      events.onError("VIDEO_DECODER_UNAVAILABLE", "Insufficient decoder resources", null);
     } else {
       events.onError("VideoError", "Video player had error " + error, null);
     }
+  }
+
+  private static boolean insufficientCodecResources(Throwable error) {
+    for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
+      if (cause instanceof MediaCodec.CodecException) {
+        return ((MediaCodec.CodecException) cause).getErrorCode()
+            == MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE;
+      }
+    }
+    return false;
   }
 
   @Override

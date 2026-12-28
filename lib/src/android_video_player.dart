@@ -11,6 +11,33 @@ import 'messages.g.dart' hide videoEvents;
 import 'messages.g.dart' as pigeon show videoEvents;
 import 'platform_view_player.dart';
 
+/// Source parameters transported separately from HTTP headers.
+final class AndroidVideoSource extends DataSource {
+  /// Creates a source for the native player.
+  AndroidVideoSource({
+    required super.sourceType,
+    super.uri,
+    super.httpHeaders,
+    super.formatHint,
+    this.licenseUri,
+    this.offlineId,
+    this.startPositionMs,
+    this.initialBufferMs,
+  });
+
+  ///
+  final String? licenseUri;
+
+  ///
+  final String? offlineId;
+
+  ///
+  final int? startPositionMs;
+
+  /// Optional buffering goal before first playback.
+  final int? initialBufferMs;
+}
+
 /// The non-test implementation of `_apiProvider`.
 VideoPlayerInstanceApi _productionApiProvider(int playerId) {
   return VideoPlayerInstanceApi(messageChannelSuffix: playerId.toString());
@@ -78,10 +105,7 @@ class AndroidVideoPlayer extends VideoPlayerPlatform {
     );
   }
 
-  @override
-  Future<int?> createWithOptions(VideoCreationOptions options) async {
-    final DataSource dataSource = options.dataSource;
-
+  Future<CreationOptions> _creationOptions(DataSource dataSource) async {
     String? uri;
     PlatformVideoFormat? formatHint;
     final Map<String, String> httpHeaders = dataSource.httpHeaders;
@@ -107,15 +131,42 @@ class AndroidVideoPlayer extends VideoPlayerPlatform {
         uri = dataSource.uri;
     }
     if (uri == null) {
-      throw ArgumentError('Unable to construct a video asset from $options');
+      throw ArgumentError('Unable to construct a video asset');
     }
-    final pigeonCreationOptions = CreationOptions(
+    final source = dataSource is AndroidVideoSource ? dataSource : null;
+    return CreationOptions(
+      licenseUri: source?.licenseUri,
+      offlineId: source?.offlineId,
+      startPositionMs: source?.startPositionMs,
+      initialBufferMs: source?.initialBufferMs,
+
       uri: uri,
       httpHeaders: httpHeaders,
       userAgent: userAgent,
       formatHint: formatHint,
     );
+  }
 
+  /// Replace the current media on the same player and output.
+  Future<void> replace(int playerId, DataSource source) async {
+    final CreationOptions options = await _creationOptions(source);
+    _playerWith(id: playerId)._lastBufferPosition = -1;
+    await _api.replace(playerId, options);
+  }
+
+  /// Refresh addresses without disturbing decoding, buffering or the output.
+  Future<bool> renewWidevine(
+    int playerId,
+    String originalManifest,
+    String manifest,
+    String license,
+  ) => _api.renewWidevine(playerId, originalManifest, manifest, license);
+
+  @override
+  Future<int?> createWithOptions(VideoCreationOptions options) async {
+    final CreationOptions pigeonCreationOptions = await _creationOptions(
+      options.dataSource,
+    );
     final int playerId;
     final VideoPlayerViewState state;
     switch (options.viewType) {

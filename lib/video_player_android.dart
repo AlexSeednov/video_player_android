@@ -3,3 +3,5 @@
 // found in the LICENSE file.
 
 export 'src/android_video_player.dart';
+export 'src/android_video_surface_scope.dart';
+export 'src/platform_view_player.dart' show AndroidVideoPlayerSurface;

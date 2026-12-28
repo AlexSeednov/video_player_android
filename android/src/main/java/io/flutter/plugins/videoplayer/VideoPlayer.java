@@ -34,9 +34,18 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   @Nullable protected final SurfaceProducer surfaceProducer;
   @Nullable private DisposeHandler disposeHandler;
   private boolean secureSurface;
+  @Nullable SecureDecoderRelease decoderRelease;
+  @Nullable WidevineVideoAsset widevine;
+  private final ExoPlayerEventListener eventListener;
+  private final VideoPlayerOptions bufferingOptions;
 
+  @UnstableApi
   void setSecureSurface(boolean secure) {
     secureSurface = secure;
+    if (secure && decoderRelease == null) {
+      decoderRelease = new SecureDecoderRelease();
+      exoPlayer.addAnalyticsListener(decoderRelease);
+    }
   }
 
   public boolean requiresSecureSurface() {
@@ -74,6 +83,7 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
       @Nullable SurfaceProducer surfaceProducer,
       @NonNull ExoPlayerProvider exoPlayerProvider) {
     this.videoPlayerEvents = events;
+    bufferingOptions = options;
     this.surfaceProducer = surfaceProducer;
     exoPlayer = exoPlayerProvider.get();
 
@@ -82,10 +92,38 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
       trackSelector = (DefaultTrackSelector) exoPlayer.getTrackSelector();
     }
 
-    exoPlayer.setMediaItem(mediaItem);
+    if (options.startPositionMs > 0) {
+      exoPlayer.setMediaItem(mediaItem, options.startPositionMs);
+    } else {
+      exoPlayer.setMediaItem(mediaItem);
+    }
     exoPlayer.prepare();
-    exoPlayer.addListener(createExoPlayerEventListener(exoPlayer, surfaceProducer));
+    eventListener = createExoPlayerEventListener(exoPlayer, surfaceProducer);
+    exoPlayer.addListener(eventListener);
     setAudioAttributes(exoPlayer, options.mixWithOthers);
+  }
+
+  @UnstableApi
+  void replace(
+      @NonNull android.content.Context context,
+      @NonNull VideoAsset asset,
+      long startPositionMs,
+      @Nullable Long initialBufferMs) {
+    if (secureSurface != asset.requiresSecureSurface()) {
+      throw new IllegalArgumentException("The new source requires a different output");
+    }
+    // Each item owns its own data source, including offline keys and request headers.
+    androidx.media3.exoplayer.source.MediaSource source =
+        asset.getMediaSourceFactory(context).createMediaSource(asset.getMediaItem());
+    widevine = asset instanceof WidevineVideoAsset ? (WidevineVideoAsset) asset : null;
+    eventListener.beginSourceChange();
+    bufferingOptions.setInitialBufferMs(initialBufferMs);
+    if (startPositionMs > 0) {
+      exoPlayer.setMediaSource(source, startPositionMs);
+    } else {
+      exoPlayer.setMediaSource(source, true);
+    }
+    exoPlayer.prepare();
   }
 
   public void setDisposeHandler(@Nullable DisposeHandler handler) {
@@ -104,6 +142,7 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
 
   @Override
   public void play() {
+    bufferingOptions.setInitialBufferMs(null);
     exoPlayer.play();
   }
 

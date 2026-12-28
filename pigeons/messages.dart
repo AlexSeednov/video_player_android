@@ -73,6 +73,12 @@ class CreationOptions {
   PlatformVideoFormat? formatHint;
   Map<String, String> httpHeaders;
   String? userAgent;
+
+  /// Kept separate from network request headers.
+  String? licenseUri;
+  String? offlineId;
+  int? startPositionMs;
+  int? initialBufferMs;
 }
 
 class TexturePlayerIds {
@@ -154,8 +160,20 @@ abstract class AndroidVideoPlayerApi {
   // Creates a new player using a platform view for rendering and returns its
   // ID.
   int createForPlatformView(CreationOptions options);
+
+  /// Keeps the player and its output, replacing only the source.
+  void replace(int playerId, CreationOptions options);
+
+  /// Refreshes the addresses used by an active Widevine source.
+  bool renewWidevine(
+    int playerId,
+    String originalManifest,
+    String manifest,
+    String license,
+  );
   // Creates a new player using a texture for rendering and returns its IDs.
   TexturePlayerIds createForTextureView(CreationOptions options);
+  @async
   void dispose(int playerId);
   void setMixWithOthers(bool mixWithOthers);
   String getLookupKeyForAsset(String asset, String? packageName);

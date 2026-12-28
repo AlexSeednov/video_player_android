@@ -66,6 +66,34 @@ public abstract class VideoAsset {
     return false;
   }
 
+  /** Use the download provider's cache-only data source and existing Widevine session. */
+  @androidx.media3.common.util.UnstableApi
+  @NonNull
+  public static VideoAsset offlineWidevine(
+      @NonNull String manifest, @NonNull MediaSource.Factory factory) {
+    return new VideoAsset(manifest) {
+      @Override
+      public boolean requiresSecureSurface() {
+        return true;
+      }
+
+      @Override
+      @NonNull
+      public MediaItem getMediaItem() {
+        return new MediaItem.Builder()
+            .setUri(manifest)
+            .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_MPD)
+            .build();
+      }
+
+      @Override
+      @NonNull
+      public MediaSource.Factory getMediaSourceFactory(@NonNull Context context) {
+        return factory;
+      }
+    };
+  }
+
   protected VideoAsset(@Nullable String assetUrl) {
     this.assetUrl = assetUrl;
   }

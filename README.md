@@ -13,7 +13,24 @@ should add it to your `pubspec.yaml` as usual.
 
 ## Protected video
 
-Register a per-engine asset resolver with `VideoPlayerPlugin.setAssetResolver`.
+Set `AndroidVideoSource.initialBufferMs` to stop loading once ExoPlayer has
+enough media ahead of the start position. The first play request restores
+the default loading policy for that source, including subsequent pauses.
+A complete segment can exceed the target.
+
+Use `AndroidVideoSource` with a separate license URI for Widevine DASH.
+Register a cache provider with `setWidevineProvider` for offline IDs and return
+`VideoAsset.offlineWidevine` with the package's media source factory.
+Pass `startPositionMs` when available so Media3 opens at the intended segment.
+Use one `AndroidVideoSurfaceScope` per playback owner and register presentation
+targets with `show` and `hide`. Forward surface creation failures to the caller.
+
+Before entering picture-in-picture, call `getSingleVisibleVideoBounds(window.decorView)`
+on the engine's `VideoPlayerPlugin`. Pass the result to `setSourceRectHint` if
+present. The plugin holds the output weakly and returns no bounds if the window
+has zero or multiple visible platform videos.
+
+For other asset types, register a per-engine asset resolver with `VideoPlayerPlugin.setAssetResolver`.
 Return a `WidevineVideoAsset` for DASH with a license URL or a custom
 `VideoAsset` for offline playback. Override `requiresSecureSurface()` for
 protected assets and use `VideoViewType.platformView`. Returning null delegates

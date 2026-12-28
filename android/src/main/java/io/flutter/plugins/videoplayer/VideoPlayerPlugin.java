@@ -5,7 +5,9 @@
 package io.flutter.plugins.videoplayer;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.LongSparseArray;
+import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
@@ -19,6 +21,9 @@ import io.flutter.plugins.videoplayer.platformview.PlatformViewVideoPlayer;
 import io.flutter.plugins.videoplayer.texture.TextureVideoPlayer;
 import io.flutter.view.TextureRegistry;
 import java.util.Map;
+import kotlin.Result;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function1;
 
 /** Android platform implementation of the VideoPlayerPlugin. */
 public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
@@ -68,8 +73,25 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
     }
     flutterState.stopListening(binding.getBinaryMessenger());
     assetResolver = null;
+    offlineResolver = null;
+    onWidevine = null;
     flutterState = null;
     onDestroy();
+  }
+
+  /** The PiP source rectangle in this window. Multiple visible videos are ambiguous. */
+  @Nullable
+  public Rect getSingleVisibleVideoBounds(@NonNull View root) {
+    Rect visible = null;
+    for (int i = 0; i < videoPlayers.size(); i++) {
+      VideoPlayer player = videoPlayers.valueAt(i);
+      if (!(player instanceof PlatformViewVideoPlayer)) continue;
+      Rect bounds = ((PlatformViewVideoPlayer) player).getVisibleBounds(root);
+      if (bounds == null) continue;
+      if (visible != null) return null;
+      visible = bounds;
+    }
+    return visible;
   }
 
   private void disposeAllPlayers() {
@@ -105,9 +127,12 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             flutterState.applicationContext,
             VideoPlayerEventCallbacks.bindTo(flutterState.binaryMessenger, streamInstance),
             videoAsset,
-            sharedOptions);
+            sharedOptions.forSource(options));
 
     videoPlayer.setSecureSurface(videoAsset.requiresSecureSurface());
+    if (videoAsset instanceof WidevineVideoAsset) {
+      videoPlayer.widevine = (WidevineVideoAsset) videoAsset;
+    }
     registerPlayerInstance(videoPlayer, id);
     return id;
   }
@@ -129,14 +154,35 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
             VideoPlayerEventCallbacks.bindTo(flutterState.binaryMessenger, streamInstance),
             handle,
             videoAsset,
-            sharedOptions);
+            sharedOptions.forSource(options));
 
     registerPlayerInstance(videoPlayer, id);
     return new TexturePlayerIds(id, handle.id());
   }
 
+  /** Resolve a downloaded package using the cache owned by the host. */
+  public interface OfflineResolver {
+    @NonNull VideoAsset resolve(@NonNull String id);
+  }
+
+  @Nullable private OfflineResolver offlineResolver;
+  @Nullable private Runnable onWidevine;
+
+  public void setWidevineProvider(@NonNull OfflineResolver resolver, @Nullable Runnable onStream) {
+    offlineResolver = resolver;
+    onWidevine = onStream;
+  }
+
   private @NonNull VideoAsset videoAssetWithOptions(@NonNull CreationOptions options) {
     final @NonNull String uri = options.getUri();
+    if (options.getOfflineId() != null) {
+      if (offlineResolver == null) throw new IllegalStateException("Missing offline provider");
+      return offlineResolver.resolve(options.getOfflineId());
+    }
+    if (options.getLicenseUri() != null) {
+      if (onWidevine != null) onWidevine.run();
+      return new WidevineVideoAsset(uri, options.getLicenseUri());
+    }
     if (assetResolver != null) {
       VideoAsset resolved = assetResolver.resolve(uri, options.getHttpHeaders());
       if (resolved != null) return resolved;
@@ -164,6 +210,25 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
       return VideoAsset.fromRemoteUrl(
           uri, streamingFormat, options.getHttpHeaders(), options.getUserAgent());
     }
+  }
+
+  @Override
+  @OptIn(markerClass = UnstableApi.class)
+  public void replace(long playerId, @NonNull CreationOptions options) {
+    getPlayer(playerId)
+        .replace(
+            flutterState.applicationContext,
+            videoAssetWithOptions(options),
+            sharedOptions.forSource(options).startPositionMs,
+            options.getInitialBufferMs());
+  }
+
+  @Override
+  @OptIn(markerClass = UnstableApi.class)
+  public boolean renewWidevine(long playerId, @NonNull String originalManifest,
+      @NonNull String manifest, @NonNull String license) {
+    WidevineVideoAsset asset = getPlayer(playerId).widevine;
+    return asset != null && asset.renew(originalManifest, manifest, license);
   }
 
   private void registerPlayerInstance(VideoPlayer player, long id) {
@@ -195,10 +260,11 @@ public class VideoPlayerPlugin implements FlutterPlugin, AndroidVideoPlayerApi {
   }
 
   @Override
-  public void dispose(long playerId) {
+  @OptIn(markerClass = UnstableApi.class)
+  public void dispose(long playerId, @NonNull Function1<? super Result<Unit>, Unit> callback) {
     VideoPlayer player = getPlayer(playerId);
-    player.dispose();
     videoPlayers.remove(playerId);
+    SecureDecoderRelease.dispose(player, callback);
   }
 
   @Override

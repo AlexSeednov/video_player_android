@@ -9,6 +9,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.*;
@@ -24,6 +25,7 @@ import androidx.media3.common.Player;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import com.google.common.collect.ImmutableList;
@@ -98,6 +100,48 @@ public final class VideoPlayerTest {
   private VideoPlayer createVideoPlayer(VideoPlayerOptions options) {
     return new TestVideoPlayer(
         mockEvents, fakeVideoAsset.getMediaItem(), options, null, () -> mockExoPlayer);
+  }
+
+  @Test
+  public void playbackLiftsTheInitialBufferLimitAcrossPauses() {
+    VideoPlayerOptions options = new VideoPlayerOptions();
+    assertFalse(options.reachedInitialBuffer(60_000_000L));
+    options.setInitialBufferMs(6000L);
+    VideoPlayer player = createVideoPlayer(options);
+    assertFalse(options.reachedInitialBuffer(5_999_999L));
+    assertTrue(options.reachedInitialBuffer(6_000_000L));
+    player.play();
+    player.pause();
+    assertFalse(options.reachedInitialBuffer(6_000_000L));
+  }
+
+  @Test
+  public void startsAtRequestedPositionBeforePreparing() {
+    VideoPlayerOptions options = new VideoPlayerOptions();
+    options.startPositionMs = 4153924L;
+    createVideoPlayer(options);
+    org.mockito.InOrder order = org.mockito.Mockito.inOrder(mockExoPlayer);
+    order.verify(mockExoPlayer).setMediaItem(fakeVideoAsset.getMediaItem(), 4153924L);
+    order.verify(mockExoPlayer).prepare();
+  }
+
+  @Test
+  public void widevineRefreshUpdatesOnlyFutureRequestsForThisSource() {
+    String manifest = "https://example.invalid/manifest?token=1";
+    String license = "https://example.invalid/license?token=1";
+    WidevineVideoAsset asset = new WidevineVideoAsset(manifest, license);
+    DataSpec media = new DataSpec.Builder().setUri(manifest).build();
+    DataSpec key = new DataSpec.Builder().setUri(license)
+        .setHttpMethod(DataSpec.HTTP_METHOD_POST).setHttpBody(new byte[] {1}).build();
+    DataSpec segment = new DataSpec.Builder().setUri("https://example.invalid/segment").build();
+    assertTrue(asset.renew(manifest, manifest + "2", license + "2"));
+    assertFalse(asset.renew(manifest, manifest, license));
+    assertTrue(asset.renew(manifest + "2", manifest + "3", license + "3"));
+    assertEquals(manifest + "3", asset.resolveMedia(media).uri.toString());
+    assertEquals(license + "3", asset.resolveLicense(key).uri.toString());
+    assertEquals(DataSpec.HTTP_METHOD_POST, asset.resolveLicense(key).httpMethod);
+    assertSame(segment, asset.resolveMedia(segment));
+    assertSame(segment, asset.resolveLicense(segment));
   }
 
   @Test

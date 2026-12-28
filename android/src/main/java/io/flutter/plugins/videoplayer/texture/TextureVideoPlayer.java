@@ -60,6 +60,7 @@ public final class TextureVideoPlayer extends VideoPlayer implements SurfaceProd
           ExoPlayer.Builder builder =
               new ExoPlayer.Builder(context)
                   .setTrackSelector(trackSelector)
+                  .setLoadControl(options.createLoadControl())
                   .setMediaSourceFactory(asset.getMediaSourceFactory(context));
           return builder.build();
         });
